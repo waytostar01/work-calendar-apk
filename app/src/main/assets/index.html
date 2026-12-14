@@ -170,6 +170,8 @@ h1 { font-size: 22px; margin: 0; font-weight: 700; letter-spacing: -.4px; color:
 .theme-buttons { display: flex; gap: 8px; margin-bottom: 14px; }
 .theme-btn { flex: 1; height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font-size: 14px; font-weight: 600; }
 .theme-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.check-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-size: 14px; font-weight: 600; color: var(--text); }
+.check-row input { width: 18px; height: 18px; accent-color: var(--primary); }
 .custom-options { margin-bottom: 10px; }
 .custom-options input[type=file] { padding: 9px; font-size: 13px; }
 .custom-options input[type=color] { width: 100%; height: 42px; padding: 4px; }
@@ -422,7 +424,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
         <button class="add-btn" id="addTemplateBtn">В шаблон</button>
       </div>
     </div>
-    <div class="text-export">
+    <div class="text-export" id="textExport">
       <div class="text-export-head">
         <div class="field-label">Текст</div>
         <button class="template-all" id="copyTextBtn">Копировать</button>
@@ -446,6 +448,10 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       <input type="file" id="photoInput" accept="image/*">
       <button class="small-btn" id="removePhoto">Убрать фото</button>
     </div>
+    <label class="check-row">
+      <input type="checkbox" id="showText">
+      <span>Показывать текст дня</span>
+    </label>
     <div class="sheet-actions">
       <button class="btn primary" id="saveSettings">Сохранить</button>
       <button class="btn ghost" id="editTemplate">Изменить шаблон</button>
@@ -659,6 +665,8 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     menuBtn: document.getElementById('menuBtn'),
     menu: document.getElementById('menu'),
     settingsItem: document.getElementById('settingsItem'),
+    textExport: document.getElementById('textExport'),
+    showText: document.getElementById('showText'),
     textColorItem: document.getElementById('textColorItem'),
     vacationItem: document.getElementById('vacationItem'),
     scheduleItem: document.getElementById('scheduleItem'),
@@ -718,7 +726,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   }
 
   function loadSettings() {
-    var fallback = { endTime: '18:00', theme: 'light', photo: '', accent: '#4f46e5', textColor: '', workHighlight: '' };
+    var fallback = { endTime: '18:00', theme: 'light', photo: '', accent: '#4f46e5', textColor: '', workHighlight: '', showText: false };
     try {
       var raw = localStorage.getItem(SETTINGS_KEY);
       if (!raw) return fallback;
@@ -730,7 +738,8 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
         photo: typeof data.photo === 'string' && data.photo.indexOf('data:image/') === 0 ? data.photo : '',
         accent: /^#[0-9a-fA-F]{6}$/.test(data.accent) ? data.accent : fallback.accent,
         textColor: /^#[0-9a-fA-F]{6}$/.test(data.textColor) ? data.textColor : '',
-        workHighlight: /^#[0-9a-fA-F]{6}$/.test(data.workHighlight) ? data.workHighlight : ''
+        workHighlight: /^#[0-9a-fA-F]{6}$/.test(data.workHighlight) ? data.workHighlight : '',
+        showText: data.showText === true
       };
     } catch (e) { return fallback; }
   }
@@ -1093,13 +1102,20 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   function openSettings() {
     closeMenu();
     syncThemeControls();
+    el.showText.checked = settings.showText;
     el.overlay.classList.add('open');
   }
 
   function closeSettings() { el.overlay.classList.remove('open'); }
 
+  function applyTextVisibility() {
+    el.textExport.style.display = settings.showText ? '' : 'none';
+  }
+
   function applySettings() {
+    settings.showText = el.showText.checked;
     persistSettings();
+    applyTextVisibility();
     closeSettings();
     updateCountdown();
     showToast('Настройки сохранены');
@@ -1597,6 +1613,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   });
 
   applyTheme();
+  applyTextVisibility();
   updateCountdown();
   setInterval(updateCountdown, 1000);
   render();
