@@ -1244,7 +1244,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       var chip = document.createElement('button');
       chip.className = 'chip' + (hasTask(selected, text) ? ' added' : '');
       var chipItem = list(selected).filter(function (t) { return t.text.toLowerCase() === text.toLowerCase(); })[0];
-      chip.textContent = text + (chipItem && chipItem.count > 0 ? ' ×' + chipItem.count : '');
+      chip.textContent = text + (chipItem && chipItem.count > 1 ? ' ×' + chipItem.count : '');
       chip.addEventListener('click', function () { toggleTemplate(text); });
       var del = document.createElement('button');
       del.className = 'chip-del';
@@ -1403,7 +1403,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   function buildDayText() {
     var d = fromIso(selected);
     var lines = ['Отсчёт ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear()];
-    list(selected).forEach(function (t) { lines.push(t.count > 0 ? t.text + ' ×' + t.count : t.text); });
+    list(selected).forEach(function (t) { lines.push(t.count > 1 ? t.text + ' ×' + t.count : t.text); });
     return lines.join('\n');
   }
 
@@ -1451,7 +1451,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       return '<div class="task' + (t.count > 0 ? ' active' : '') + '" data-id="' + t.id + '">' +
         '<div class="counter">' +
         '<button class="minus" aria-label="Уменьшить">−</button>' +
-        '<span class="counter-value">' + t.count + '</span>' +
+        '<span class="counter-value">' + (t.count > 0 ? t.count : '') + '</span>' +
         '<button class="plus" aria-label="Увеличить">+</button>' +
         '</div>' +
         '<div class="task-text"></div>' +
