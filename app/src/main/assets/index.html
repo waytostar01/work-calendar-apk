@@ -1163,7 +1163,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     clearTimeout(addTemplateItem.t);
     addTemplateItem.t = setTimeout(function () {
       if (!el.newTemplate.value.trim()) el.templateEditRow.classList.remove('open');
-    }, 1500);
+    }, 5000);
   }
 
   function removeTemplateItem(text) {
