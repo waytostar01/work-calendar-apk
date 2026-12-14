@@ -339,7 +339,8 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
 .chip.added { background: var(--success-soft); border-color: var(--success-border); color: var(--success); font-weight: 600; }
 .chip-wrap { display: inline-flex; align-items: center; gap: 2px; }
 .chip-del { color: var(--muted); font-size: 16px; padding: 2px 6px; }
-.template-edit { margin-top: 12px; }
+.template-edit { display: none; margin-top: 12px; }
+.template-edit.open { display: flex; }
 .template-edit .add-btn { padding: 0 14px; font-size: 14px; }
 .text-export { margin-top: 16px; }
 .text-export-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
@@ -416,7 +417,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
         </div>
       </div>
       <div class="chips" id="chips"></div>
-      <div class="add-row template-edit">
+      <div class="add-row template-edit" id="templateEditRow">
         <input id="newTemplate" type="text" placeholder="Своя задача в шаблон" maxlength="100">
         <button class="add-btn" id="addTemplateBtn">В шаблон</button>
       </div>
@@ -652,6 +653,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     clearTemplate: document.getElementById('clearTemplate'),
     newTemplate: document.getElementById('newTemplate'),
     addTemplateBtn: document.getElementById('addTemplateBtn'),
+    templateEditRow: document.getElementById('templateEditRow'),
     dayText: document.getElementById('dayText'),
     copyTextBtn: document.getElementById('copyTextBtn'),
     menuBtn: document.getElementById('menuBtn'),
@@ -1158,6 +1160,10 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     el.newTemplate.value = '';
     renderChips();
     showToast('Добавлено в шаблон');
+    clearTimeout(addTemplateItem.t);
+    addTemplateItem.t = setTimeout(function () {
+      if (!el.newTemplate.value.trim()) el.templateEditRow.classList.remove('open');
+    }, 1500);
   }
 
   function removeTemplateItem(text) {
@@ -1487,6 +1493,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   el.newTemplate.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') addTemplateItem();
   });
+  el.newTemplate.addEventListener('input', function () { clearTimeout(addTemplateItem.t); });
   el.newTask.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') addTask();
   });
@@ -1505,6 +1512,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   el.clearData.addEventListener('click', clearAllData);
   el.editTemplate.addEventListener('click', function () {
     closeSettings();
+    el.templateEditRow.classList.add('open');
     document.getElementById('templateSection').scrollIntoView({ behavior: 'smooth' });
     setTimeout(function () { el.newTemplate.focus(); }, 300);
   });
