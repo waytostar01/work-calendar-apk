@@ -1448,8 +1448,6 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   function buildDayText() {
     var d = fromIso(selected);
     var lines = ['Отсчёт ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear()];
-    var note = noteFor(selected).trim();
-    if (note) lines.push('Напоминание: ' + note);
     list(selected).forEach(function (t) { lines.push(t.count > 1 ? t.text + ' ×' + t.count : t.text); });
     return lines.join('\n');
   }
