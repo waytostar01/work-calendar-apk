@@ -263,6 +263,14 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
 .panel { margin-top: 16px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 10px; gap: 10px; }
 .panel-head h2 { font-size: 16px; margin: 0; text-transform: capitalize; }
+.note-block { margin: 0 0 14px; }
+.note-input {
+  width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--text); font-family: inherit; font-size: 14px; line-height: 1.4;
+}
+.note-input:focus { outline: none; border-color: var(--primary); }
+.note-mark { position: absolute; bottom: 5px; left: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
 .progress-text { color: var(--muted); font-size: 12px; margin: 0 4px 6px; }
 .task-list { display: flex; flex-direction: column; gap: 8px; }
 .task {
@@ -404,6 +412,10 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     <div class="panel-head">
       <h2 id="dayHeading"></h2>
       <div class="progress-text" id="remaining"></div>
+    </div>
+    <div class="note-block">
+      <div class="field-label">Напоминание на день</div>
+      <textarea class="note-input" id="dayNote" placeholder="Договорённость, встреча, что нужно сделать" maxlength="500"></textarea>
     </div>
     <div class="task-list" id="taskList"></div>
     <div class="add-row">
@@ -609,6 +621,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   var SETTINGS_KEY = 'workday_settings_v1';
   var VACATION_KEY = 'workday_vacation_v1';
   var SCHEDULE_KEY = 'workday_schedule_v1';
+  var NOTES_KEY = 'workday_notes_v1';
   var WORKDAY_LABELS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   var HOLIDAYS = {
     '1-1': 'Новогодние каникулы',
@@ -638,12 +651,14 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   var month = today.getMonth();
   var selected = iso(today);
   var tasks = load();
+  var notes = loadNotes();
   seedToday();
 
   var el = {
     calendar: document.getElementById('calendar'),
     panel: document.getElementById('panel'),
     dayHeading: document.getElementById('dayHeading'),
+    dayNote: document.getElementById('dayNote'),
     taskList: document.getElementById('taskList'),
     remaining: document.getElementById('remaining'),
     countdown: document.getElementById('countdown'),
@@ -1141,8 +1156,10 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   function clearAllData() {
     if (!confirm('Очистить все записи?')) return;
     tasks = {};
-    seedToday();
+    notes = {};
     save();
+    saveNotes();
+    seedToday();
     closeSettings();
     render();
     showToast('Данные очищены');
@@ -1210,6 +1227,33 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
 
   function list(date) { return tasks[date] || []; }
   function setList(date, arr) { tasks[date] = arr; save(); }
+
+  function loadNotes() {
+    try {
+      var raw = localStorage.getItem(NOTES_KEY);
+      var data = raw ? JSON.parse(raw) : {};
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+      var out = {};
+      Object.keys(data).forEach(function (date) {
+        if (typeof data[date] === 'string' && data[date].trim()) out[date] = data[date];
+      });
+      return out;
+    } catch (e) { return {}; }
+  }
+
+  function saveNotes() {
+    try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); }
+    catch (e) { showToast('Не удалось сохранить'); }
+  }
+
+  function noteFor(date) { return notes[date] || ''; }
+
+  function setNote(date, text) {
+    var value = String(text || '');
+    if (value.trim()) notes[date] = value;
+    else delete notes[date];
+    saveNotes();
+  }
 
   function hasTask(date, text) {
     return list(date).some(function (t) { return t.text.toLowerCase() === text.toLowerCase(); });
@@ -1361,10 +1405,11 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       if (isVacationDay(key)) classes.push('vacation');
       if (key === selected) classes.push('selected');
       var badge = st.sum ? '<div class="badge done">' + st.sum + '</div>' : '';
+      var nmark = noteFor(key) ? '<span class="note-mark"></span>' : '';
       var mark = schedule.mode === 'shift' && shift ? '<span class="shift-mark">' + shift + '</span>' : '';
       var hmark = holiday ? '<span class="holiday-mark" title="' + holiday + '">★</span>' : '';
       cells.push('<div class="' + classes.join(' ') + '" data-date="' + key + '">' +
-        hmark + mark + '<div class="day-num">' + d.getDate() + '</div>' + badge + '</div>');
+        hmark + mark + nmark + '<div class="day-num">' + d.getDate() + '</div>' + badge + '</div>');
     }
     el.calendar.innerHTML = weekdaysHtml() + '<div class="grid">' + cells.join('') + '</div>';
   }
@@ -1403,8 +1448,23 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   function buildDayText() {
     var d = fromIso(selected);
     var lines = ['Отсчёт ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear()];
+    var note = noteFor(selected).trim();
+    if (note) lines.push('Напоминание: ' + note);
     list(selected).forEach(function (t) { lines.push(t.count > 1 ? t.text + ' ×' + t.count : t.text); });
     return lines.join('\n');
+  }
+
+  function updateNoteMark(key) {
+    var cell = el.calendar.querySelector('.cell[data-date="' + key + '"]');
+    if (!cell) return;
+    var mark = cell.querySelector('.note-mark');
+    if (noteFor(key) && !mark) {
+      var span = document.createElement('span');
+      span.className = 'note-mark';
+      cell.appendChild(span);
+    } else if (!noteFor(key) && mark) {
+      mark.parentNode.removeChild(mark);
+    }
   }
 
   function copyDayText() {
@@ -1442,6 +1502,10 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       (holiday ? ' · ' + holiday : '');
     el.remaining.textContent = 'Всего: ' + st.sum;
     el.dayText.textContent = buildDayText();
+    if (document.activeElement !== el.dayNote || el.dayNote.dataset.date !== selected) {
+      el.dayNote.value = noteFor(selected);
+      el.dayNote.dataset.date = selected;
+    }
 
     if (!items.length) {
       el.taskList.innerHTML = '<div class="empty">Запишите, что сделали за этот день.</div>';
@@ -1502,6 +1566,11 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     renderChips();
   });
   el.addBtn.addEventListener('click', addTask);
+  el.dayNote.addEventListener('input', function () {
+    setNote(selected, el.dayNote.value);
+    updateNoteMark(selected);
+    el.dayText.textContent = buildDayText();
+  });
   el.fillAll.addEventListener('click', fillAll);
   el.clearTemplate.addEventListener('click', clearTemplate);
   el.addTemplateBtn.addEventListener('click', addTemplateItem);
