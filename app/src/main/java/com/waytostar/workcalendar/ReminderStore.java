@@ -5,6 +5,9 @@ import android.content.SharedPreferences;
 
 import org.json.JSONObject;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public class ReminderStore {
     private static final String PREFS = "workcalendar_reminders";
 
@@ -23,6 +26,15 @@ public class ReminderStore {
         } catch (Exception e) {
             return new JSONObject();
         }
+    }
+
+    public static Set<String> scheduled(Context ctx) {
+        Set<String> saved = prefs(ctx).getStringSet("scheduled", null);
+        return saved == null ? new HashSet<String>() : new HashSet<String>(saved);
+    }
+
+    public static void setScheduled(Context ctx, Set<String> dates) {
+        prefs(ctx).edit().putStringSet("scheduled", new HashSet<String>(dates)).apply();
     }
 
     public static String time(Context ctx) {

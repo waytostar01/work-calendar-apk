@@ -10,6 +10,8 @@ import android.util.Log;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Iterator;
@@ -26,6 +28,7 @@ public class ReminderScheduler {
 
         JSONObject map = ReminderStore.map(ctx);
         int[] hm = parseTime(ReminderStore.time(ctx));
+        Set<String> scheduled = new HashSet<String>();
         Iterator<String> it = map.keys();
         while (it.hasNext()) {
             String date = it.next();
@@ -48,19 +51,21 @@ public class ReminderScheduler {
             } catch (Exception e) {
                 Log.w(TAG, "schedule failed for " + date, e);
             }
+            scheduled.add(date);
         }
+        ReminderStore.setScheduled(ctx, scheduled);
     }
 
     private static void cancelAll(Context ctx, AlarmManager am) {
-        JSONObject map = ReminderStore.map(ctx);
-        Iterator<String> it = map.keys();
-        while (it.hasNext()) {
-            String date = it.next();
+        Set<String> dates = new HashSet<String>(ReminderStore.scheduled(ctx));
+        dates.addAll(ReminderStore.map(ctx).keySet());
+        for (String date : dates) {
             PendingIntent pi = pending(ctx, date, "");
             if (pi == null) continue;
             am.cancel(pi);
             pi.cancel();
         }
+        ReminderStore.setScheduled(ctx, new HashSet<String>());
     }
 
     private static PendingIntent pending(Context ctx, String date, String note) {
