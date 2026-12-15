@@ -58,7 +58,9 @@ public class ReminderScheduler {
 
     private static void cancelAll(Context ctx, AlarmManager am) {
         Set<String> dates = new HashSet<String>(ReminderStore.scheduled(ctx));
-        dates.addAll(ReminderStore.map(ctx).keySet());
+        JSONObject map = ReminderStore.map(ctx);
+        Iterator<String> it = map.keys();
+        while (it.hasNext()) dates.add(it.next());
         for (String date : dates) {
             PendingIntent pi = pending(ctx, date, "");
             if (pi == null) continue;
