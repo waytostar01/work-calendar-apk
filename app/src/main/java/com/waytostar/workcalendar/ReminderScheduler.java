@@ -26,6 +26,7 @@ public class ReminderScheduler {
 
         cancelAll(ctx, am);
 
+        pruneFired(ctx);
         JSONObject map = ReminderStore.map(ctx);
         int[] hm = parseTime(ReminderStore.time(ctx));
         Set<String> scheduled = new HashSet<String>();
@@ -34,6 +35,7 @@ public class ReminderScheduler {
             String date = it.next();
             String note = map.optString(date, "");
             if (note == null || note.trim().isEmpty()) continue;
+            if (ReminderStore.isFired(ctx, date)) continue;
             long trigger = triggerAt(date, hm[0], hm[1]);
             if (trigger <= 0) continue;
             PendingIntent pi = pending(ctx, date, note);
@@ -54,6 +56,20 @@ public class ReminderScheduler {
             scheduled.add(date);
         }
         ReminderStore.setScheduled(ctx, scheduled);
+    }
+
+    private static void pruneFired(Context ctx) {
+        Set<String> fired = ReminderStore.fired(ctx);
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        boolean changed = false;
+        Iterator<String> it = fired.iterator();
+        while (it.hasNext()) {
+            if (it.next().compareTo(today) < 0) {
+                it.remove();
+                changed = true;
+            }
+        }
+        if (changed) ReminderStore.setFired(ctx, fired);
     }
 
     private static void cancelAll(Context ctx, AlarmManager am) {
@@ -118,20 +134,11 @@ public class ReminderScheduler {
             target.set(Calendar.MILLISECOND, 0);
 
             long now = System.currentTimeMillis();
-            if (target.getTimeInMillis() <= now) {
-                if (isToday(date)) {
-                    return now + 3000L;
-                }
-                return -1;
-            }
+            if (target.getTimeInMillis() <= now) return -1;
             return target.getTimeInMillis();
         } catch (Exception e) {
             return -1;
         }
     }
 
-    private static boolean isToday(String date) {
-        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-        return today.equals(date);
-    }
 }

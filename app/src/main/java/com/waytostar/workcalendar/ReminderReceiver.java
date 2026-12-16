@@ -17,6 +17,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         String note = intent.getStringExtra("note");
         String date = intent.getStringExtra("date");
         if (note == null || note.trim().isEmpty()) return;
+        if (date != null && ReminderStore.isFired(context, date)) return;
 
         NotificationManager nm =
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -53,5 +54,6 @@ public class ReminderReceiver extends BroadcastReceiver {
 
         int id = date == null ? (int) System.currentTimeMillis() : date.hashCode();
         nm.notify(id, builder.build());
+        if (date != null) ReminderStore.markFired(context, date);
     }
 }

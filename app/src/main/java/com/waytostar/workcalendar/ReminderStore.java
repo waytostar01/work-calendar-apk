@@ -33,6 +33,26 @@ public class ReminderStore {
         return saved == null ? new HashSet<String>() : new HashSet<String>(saved);
     }
 
+    public static Set<String> fired(Context ctx) {
+        Set<String> saved = prefs(ctx).getStringSet("fired", null);
+        return saved == null ? new HashSet<String>() : new HashSet<String>(saved);
+    }
+
+    public static boolean isFired(Context ctx, String date) {
+        return fired(ctx).contains(date);
+    }
+
+    public static void markFired(Context ctx, String date) {
+        Set<String> values = fired(ctx);
+        if (values.add(date)) {
+            prefs(ctx).edit().putStringSet("fired", new HashSet<String>(values)).commit();
+        }
+    }
+
+    public static void setFired(Context ctx, Set<String> dates) {
+        prefs(ctx).edit().putStringSet("fired", new HashSet<String>(dates)).apply();
+    }
+
     public static void setScheduled(Context ctx, Set<String> dates) {
         prefs(ctx).edit().putStringSet("scheduled", new HashSet<String>(dates)).apply();
     }
