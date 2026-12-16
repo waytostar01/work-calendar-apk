@@ -276,6 +276,21 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
 }
 .note-input:focus { outline: none; border-color: var(--primary); }
 .note-mark { position: absolute; bottom: 5px; left: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+.upcoming { margin: 0 0 14px; }
+.upcoming-list { display: flex; flex-direction: column; gap: 6px; }
+.upcoming-item {
+  display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+}
+.upcoming-date { flex: none; font-weight: 700; color: var(--primary); }
+.upcoming-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-edit {
+  flex: 1; min-width: 0; border: 1px solid var(--primary); border-radius: 8px;
+  padding: 4px 8px; font: inherit; font-size: 15px; background: var(--surface); color: var(--text);
+}
+.backup-row { display: flex; gap: 8px; }
+.backup-row .small-btn { margin-top: 0; }
 .progress-text { color: var(--muted); font-size: 12px; margin: 0 4px 6px; }
 .task-list { display: flex; flex-direction: column; gap: 8px; }
 .task {
@@ -422,6 +437,10 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       <div class="field-label">Напоминание на день</div>
       <textarea class="note-input" id="dayNote" placeholder="Договорённость, встреча, что нужно сделать" maxlength="500"></textarea>
     </div>
+    <div class="upcoming" id="upcoming" hidden>
+      <div class="field-label">Ближайшие напоминания</div>
+      <div class="upcoming-list" id="upcomingList"></div>
+    </div>
     <div class="task-list" id="taskList"></div>
     <div class="add-row">
       <input id="newTask" type="text" placeholder="Что сделали?" maxlength="200">
@@ -471,6 +490,12 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     </label>
     <div class="field-label" style="margin-top:16px">Время уведомления о напоминании</div>
     <input type="time" class="time-input" id="notifyTime" value="09:00">
+    <div class="field-label" style="margin-top:16px">Резервная копия</div>
+    <div class="backup-row">
+      <button class="small-btn" id="exportData">Сохранить копию</button>
+      <button class="small-btn" id="importData">Восстановить</button>
+    </div>
+    <input type="file" id="importInput" accept="application/json,.json" hidden>
     <div class="sheet-actions">
       <button class="btn primary" id="saveSettings">Сохранить</button>
       <button class="btn ghost" id="editTemplate">Изменить шаблон</button>
@@ -690,6 +715,11 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     textExport: document.getElementById('textExport'),
     showText: document.getElementById('showText'),
     notifyTime: document.getElementById('notifyTime'),
+    upcoming: document.getElementById('upcoming'),
+    upcomingList: document.getElementById('upcomingList'),
+    exportData: document.getElementById('exportData'),
+    importData: document.getElementById('importData'),
+    importInput: document.getElementById('importInput'),
     textColorItem: document.getElementById('textColorItem'),
     vacationItem: document.getElementById('vacationItem'),
     scheduleItem: document.getElementById('scheduleItem'),
@@ -1403,6 +1433,41 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     }).join('') + '</div>';
   }
 
+  function selectDate(key) {
+    var d = fromIso(key);
+    selected = key;
+    if (d.getMonth() !== month || d.getFullYear() !== year) {
+      month = d.getMonth();
+      year = d.getFullYear();
+    }
+    render();
+    el.panel.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function renderUpcoming() {
+    var todayKey = iso(new Date());
+    var dates = Object.keys(notes).filter(function (k) {
+      return /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= todayKey;
+    }).sort();
+    if (!dates.length) {
+      el.upcoming.hidden = true;
+      el.upcomingList.innerHTML = '';
+      return;
+    }
+    el.upcoming.hidden = false;
+    el.upcomingList.innerHTML = dates.slice(0, 5).map(function (k) {
+      var d = fromIso(k);
+      return '<button class="upcoming-item" data-date="' + k + '">' +
+        '<span class="upcoming-date">' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '</span>' +
+        '<span class="upcoming-text"></span></button>';
+    }).join('');
+    Array.prototype.forEach.call(el.upcomingList.children, function (node) {
+      var k = node.dataset.date;
+      node.querySelector('.upcoming-text').textContent = String(notes[k]).replace(/\s+/g, ' ').trim();
+      node.addEventListener('click', function () { selectDate(k); });
+    });
+  }
+
   function renderCalendar() {
     el.monthLabel.textContent = MONTHS[month] + ' ' + year;
     var offset = (new Date(year, month, 1).getDay() + 6) % 7;
@@ -1447,6 +1512,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   });
 
   el.calendar.addEventListener('click', function (e) {
+    if (swiped) return;
     var cell = e.target.closest ? e.target.closest('.cell') : null;
     if (!cell || !el.calendar.contains(cell)) return;
     var d = fromIso(cell.dataset.date);
@@ -1464,6 +1530,27 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     renderDay();
     renderChips();
   });
+
+  var swiped = false;
+  var touchStartX = 0;
+  var touchStartY = 0;
+  el.calendar.addEventListener('touchstart', function (e) {
+    if (!e.touches.length) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+  el.calendar.addEventListener('touchend', function (e) {
+    if (!e.changedTouches.length) return;
+    var dx = e.changedTouches[0].clientX - touchStartX;
+    var dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0) month++; else month--;
+    if (month < 0) { month = 11; year--; }
+    if (month > 11) { month = 0; year++; }
+    swiped = true;
+    setTimeout(function () { swiped = false; }, 400);
+    renderCalendar();
+  }, { passive: true });
 
   function buildDayText() {
     var d = fromIso(selected);
@@ -1548,6 +1635,10 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
           render();
           return;
         }
+        if (e.target.classList.contains('task-text')) {
+          startTaskEdit(node, item);
+          return;
+        }
         if (e.target.classList.contains('plus') || e.target.classList.contains('minus')) {
           var step = e.target.classList.contains('plus') ? 1 : -1;
           var arr = list(selected);
@@ -1561,7 +1652,110 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     });
   }
 
-  function render() { renderCalendar(); renderDay(); renderChips(); }
+  function startTaskEdit(node, item) {
+    if (node.querySelector('.task-edit')) return;
+    var textNode = node.querySelector('.task-text');
+    if (!textNode) return;
+    var input = document.createElement('input');
+    input.className = 'task-edit';
+    input.type = 'text';
+    input.maxLength = 200;
+    input.value = item.text;
+    textNode.parentNode.replaceChild(input, textNode);
+    input.focus();
+    input.select();
+    var done = false;
+    function commit(save) {
+      if (done) return;
+      done = true;
+      if (save) {
+        var val = input.value.trim();
+        if (val && val !== item.text) {
+          var arr = list(selected);
+          arr.forEach(function (t) { if (t.id === item.id) t.text = val; });
+          setList(selected, arr);
+        }
+      }
+      render();
+    }
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') commit(true);
+      else if (e.key === 'Escape') commit(false);
+    });
+    input.addEventListener('blur', function () { commit(true); });
+  }
+
+  function buildBackup() {
+    return {
+      app: 'work-calendar',
+      version: 1,
+      savedAt: new Date().toISOString(),
+      tasks: tasks,
+      notes: notes,
+      template: TEMPLATE,
+      settings: settings,
+      vacation: vacation,
+      schedule: schedule
+    };
+  }
+
+  function exportBackup() {
+    var json = JSON.stringify(buildBackup());
+    var name = 'work-calendar-backup-' + iso(new Date()) + '.json';
+    if (window.AndroidCalendar && typeof window.AndroidCalendar.saveBackup === 'function') {
+      try {
+        var saved = window.AndroidCalendar.saveBackup(json, name);
+        showToast(saved === false ? 'Копия в папке приложения' : 'Копия сохранена в Загрузки');
+        return;
+      } catch (e) {}
+    }
+    try {
+      var blob = new Blob([json], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+      showToast('Копия сохранена');
+    } catch (e) { showToast('Не удалось сохранить копию'); }
+  }
+
+  function importBackupFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var data = JSON.parse(String(reader.result));
+        if (!data || data.app !== 'work-calendar') throw new Error('bad');
+        if (!confirm('Заменить все данные резервной копией?')) return;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data.tasks || {}));
+        localStorage.setItem(NOTES_KEY, JSON.stringify(data.notes || {}));
+        localStorage.setItem(TEMPLATE_KEY, JSON.stringify(data.template || []));
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(data.settings || {}));
+        localStorage.setItem(VACATION_KEY, JSON.stringify(data.vacation || {}));
+        localStorage.setItem(SCHEDULE_KEY, JSON.stringify(data.schedule || {}));
+        tasks = load();
+        notes = loadNotes();
+        TEMPLATE = loadTemplate();
+        settings = loadSettings();
+        vacation = loadVacation();
+        schedule = loadSchedule();
+        applyTheme();
+        applyTextVisibility();
+        syncThemeControls();
+        syncReminders();
+        render();
+        closeSettings();
+        showToast('Данные восстановлены');
+      } catch (e) { showToast('Некорректный файл копии'); }
+    };
+    reader.readAsText(file);
+  }
+
+  function render() { renderCalendar(); renderDay(); renderChips(); renderUpcoming(); }
 
   function addTask() {
     var text = el.newTask.value.trim();
@@ -1588,6 +1782,8 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     setNote(selected, el.dayNote.value);
     updateNoteMark(selected);
     el.dayText.textContent = buildDayText();
+    clearTimeout(renderUpcoming.t);
+    renderUpcoming.t = setTimeout(renderUpcoming, 400);
     clearTimeout(syncReminders.t);
     syncReminders.t = setTimeout(syncReminders, 1200);
   });
@@ -1615,6 +1811,13 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   el.vacationItem.addEventListener('click', openVacation);
   el.scheduleItem.addEventListener('click', openSchedule);
   el.saveSettings.addEventListener('click', applySettings);
+  el.exportData.addEventListener('click', exportBackup);
+  el.importData.addEventListener('click', function () { el.importInput.click(); });
+  el.importInput.addEventListener('change', function () {
+    var file = el.importInput.files && el.importInput.files[0];
+    importBackupFile(file);
+    el.importInput.value = '';
+  });
   el.closeSettings.addEventListener('click', closeSettings);
   el.overlay.addEventListener('click', function (e) { if (e.target === el.overlay) closeSettings(); });
   el.resetTemplate.addEventListener('click', resetTemplateDefault);
