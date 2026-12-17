@@ -291,6 +291,20 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
 }
 .backup-row { display: flex; gap: 8px; }
 .backup-row .small-btn { margin-top: 0; }
+.birthday-mark { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); font-size: 9px; line-height: 1; }
+.cell.birthday { box-shadow: inset 0 0 0 2px #f59e0b; }
+.birthday-day {
+  margin: 0 0 14px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.12);
+  font-size: 14px; font-weight: 600; color: var(--text);
+}
+.birthday-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.birthday-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+}
+.birthday-row-text { flex: 1; min-width: 0; font-size: 14px; word-break: break-word; }
+.birthday-del { flex: none; font-size: 20px; color: var(--muted); padding: 2px 8px; }
 .progress-text { color: var(--muted); font-size: 12px; margin: 0 4px 6px; }
 .task-list { display: flex; flex-direction: column; gap: 8px; }
 .task {
@@ -408,6 +422,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     <div class="menu" id="menu">
       <button class="menu-item" id="settingsItem">⚙ Настройки</button>
       <button class="menu-item" id="textColorItem">🎨 Цвет текста</button>
+      <button class="menu-item" id="birthdayItem">🎂 Дни рождения</button>
       <button class="menu-item" id="vacationItem">🏖 Отпуск</button>
       <button class="menu-item" id="scheduleItem">📅 График работы</button>
     </div>
@@ -437,6 +452,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       <div class="field-label">Напоминание на день</div>
       <textarea class="note-input" id="dayNote" placeholder="Договорённость, встреча, что нужно сделать" maxlength="500"></textarea>
     </div>
+    <div class="birthday-day" id="birthdayDay" hidden></div>
     <div class="upcoming" id="upcoming" hidden>
       <div class="field-label">Ближайшие напоминания</div>
       <div class="upcoming-list" id="upcomingList"></div>
@@ -574,6 +590,25 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   </div>
 </div>
 
+<div class="overlay" id="birthdayOverlay">
+  <div class="sheet">
+    <h3>Дни рождения</h3>
+    <div class="field-label">Имя</div>
+    <input type="text" id="birthdayName" placeholder="Имя" maxlength="60">
+    <div class="field-label" style="margin-top:12px">Дата</div>
+    <input type="date" id="birthdayDate">
+    <label class="check-row" style="margin-top:10px">
+      <input type="checkbox" id="birthdayNoYear">
+      <span>Год неизвестен</span>
+    </label>
+    <button class="btn primary" id="addBirthday" style="margin-top:12px">Добавить</button>
+    <div class="birthday-list" id="birthdayList"></div>
+    <div class="sheet-actions">
+      <button class="btn ghost" id="closeBirthday">Готово</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="vacationOverlay">
   <div class="sheet">
     <h3>Отпуск</h3>
@@ -654,6 +689,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   var VACATION_KEY = 'workday_vacation_v1';
   var SCHEDULE_KEY = 'workday_schedule_v1';
   var NOTES_KEY = 'workday_notes_v1';
+  var BIRTHDAYS_KEY = 'workday_birthdays_v1';
   var WORKDAY_LABELS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   var HOLIDAYS = {
     '1-1': 'Новогодние каникулы',
@@ -684,6 +720,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   var selected = iso(today);
   var tasks = load();
   var notes = loadNotes();
+  var birthdays = loadBirthdays();
   seedToday();
 
   var el = {
@@ -715,6 +752,15 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     textExport: document.getElementById('textExport'),
     showText: document.getElementById('showText'),
     notifyTime: document.getElementById('notifyTime'),
+    birthdayItem: document.getElementById('birthdayItem'),
+    birthdayOverlay: document.getElementById('birthdayOverlay'),
+    birthdayName: document.getElementById('birthdayName'),
+    birthdayDate: document.getElementById('birthdayDate'),
+    birthdayNoYear: document.getElementById('birthdayNoYear'),
+    addBirthday: document.getElementById('addBirthday'),
+    birthdayList: document.getElementById('birthdayList'),
+    birthdayDay: document.getElementById('birthdayDay'),
+    closeBirthday: document.getElementById('closeBirthday'),
     upcoming: document.getElementById('upcoming'),
     upcomingList: document.getElementById('upcomingList'),
     exportData: document.getElementById('exportData'),
@@ -1289,12 +1335,139 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     catch (e) { showToast('Не удалось сохранить'); }
   }
 
+  function loadBirthdays() {
+    try {
+      var raw = localStorage.getItem(BIRTHDAYS_KEY);
+      var data = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(data)) return [];
+      return data.filter(function (b) {
+        return b && typeof b.name === 'string' && /^\d{2}-\d{2}$/.test(b.date);
+      }).map(function (b) {
+        return {
+          id: b.id || uid(),
+          name: String(b.name).slice(0, 60),
+          date: b.date,
+          year: typeof b.year === 'number' && b.year > 0 ? b.year : 0
+        };
+      });
+    } catch (e) { return []; }
+  }
+
+  function saveBirthdays() {
+    try { localStorage.setItem(BIRTHDAYS_KEY, JSON.stringify(birthdays)); }
+    catch (e) { showToast('Не удалось сохранить'); }
+  }
+
+  function birthdaysOn(key) {
+    var md = key.slice(5);
+    return birthdays.filter(function (b) { return b.date === md; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); });
+  }
+
+  function yearsWord(n) {
+    var mod10 = n % 10;
+    var mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return n + ' год';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return n + ' года';
+    return n + ' лет';
+  }
+
+  function birthdayAge(b, key) {
+    if (!b.year) return 0;
+    var y = parseInt(key.slice(0, 4), 10);
+    var age = y - b.year;
+    return age >= 0 && age < 150 ? age : 0;
+  }
+
+  function birthdayLabel(b, key) {
+    var age = birthdayAge(b, key);
+    return '🎂 День рождения: ' + b.name + (age ? ' (' + yearsWord(age) + ')' : '');
+  }
+
+  function reminderMap() {
+    var map = {};
+    Object.keys(notes).forEach(function (k) { map[k] = notes[k]; });
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    var base = today.getFullYear();
+    birthdays.forEach(function (b) {
+      var md = b.date.split('-');
+      for (var i = 0; i < 2; i++) {
+        var d = new Date(base + i, parseInt(md[0], 10) - 1, parseInt(md[1], 10));
+        if (d < today) continue;
+        var k = iso(d);
+        var label = birthdayLabel(b, k);
+        map[k] = map[k] ? map[k] + '\n' + label : label;
+      }
+    });
+    return map;
+  }
+
+  function renderBirthdays() {
+    if (!birthdays.length) {
+      el.birthdayList.innerHTML = '<div class="empty">Пока нет дней рождения.</div>';
+      return;
+    }
+    var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+    var sorted = birthdays.slice().sort(function (a, b) { return a.date.localeCompare(b.date); });
+    el.birthdayList.innerHTML = '';
+    sorted.forEach(function (b) {
+      var md = b.date.split('-');
+      var row = document.createElement('div');
+      row.className = 'birthday-row';
+      var text = document.createElement('div');
+      text.className = 'birthday-row-text';
+      text.textContent = b.name + ' — ' + parseInt(md[1], 10) + ' ' + MONTHS_SHORT[parseInt(md[0], 10) - 1] +
+        (b.year ? ' ' + b.year : '');
+      var del = document.createElement('button');
+      del.className = 'birthday-del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', 'Удалить: ' + b.name);
+      del.addEventListener('click', function () {
+        birthdays = birthdays.filter(function (x) { return x.id !== b.id; });
+        saveBirthdays();
+        renderBirthdays();
+        render();
+        syncReminders();
+      });
+      row.appendChild(text);
+      row.appendChild(del);
+      el.birthdayList.appendChild(row);
+    });
+  }
+
+  function openBirthday() {
+    closeMenu();
+    renderBirthdays();
+    el.birthdayOverlay.classList.add('open');
+  }
+
+  function closeBirthday() { el.birthdayOverlay.classList.remove('open'); }
+
+  function addBirthday() {
+    var name = el.birthdayName.value.trim();
+    if (!name) { el.birthdayName.focus(); return; }
+    var value = el.birthdayDate.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { showToast('Выберите дату'); return; }
+    var md = value.slice(5);
+    var year = el.birthdayNoYear.checked ? 0 : parseInt(value.slice(0, 4), 10);
+    birthdays.push({ id: uid(), name: name.slice(0, 60), date: md, year: year });
+    saveBirthdays();
+    el.birthdayName.value = '';
+    el.birthdayDate.value = '';
+    el.birthdayNoYear.checked = false;
+    renderBirthdays();
+    render();
+    syncReminders();
+    showToast('День рождения добавлен');
+  }
+
   function noteFor(date) { return notes[date] || ''; }
 
   function syncReminders() {
     if (!window.AndroidCalendar || typeof window.AndroidCalendar.syncReminders !== 'function') return;
     try {
-      window.AndroidCalendar.syncReminders(JSON.stringify(notes), settings.notifyTime || '09:00');
+      window.AndroidCalendar.syncReminders(JSON.stringify(reminderMap()), settings.notifyTime || '09:00');
     } catch (e) {}
   }
 
@@ -1489,12 +1662,15 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       if (holiday) classes.push('holiday');
       if (isVacationDay(key)) classes.push('vacation');
       if (key === selected) classes.push('selected');
+      var bdays = birthdaysOn(key);
+      if (bdays.length) classes.push('birthday');
       var badge = st.sum ? '<div class="badge done">' + st.sum + '</div>' : '';
       var nmark = noteFor(key) ? '<span class="note-mark"></span>' : '';
       var mark = schedule.mode === 'shift' && shift ? '<span class="shift-mark">' + shift + '</span>' : '';
       var hmark = holiday ? '<span class="holiday-mark" title="' + holiday + '">★</span>' : '';
+      var bmark = bdays.length ? '<span class="birthday-mark">🎂</span>' : '';
       cells.push('<div class="' + classes.join(' ') + '" data-date="' + key + '">' +
-        hmark + mark + nmark + '<div class="day-num">' + d.getDate() + '</div>' + badge + '</div>');
+        hmark + mark + nmark + bmark + '<div class="day-num">' + d.getDate() + '</div>' + badge + '</div>');
     }
     el.calendar.innerHTML = weekdaysHtml() + '<div class="grid">' + cells.join('') + '</div>';
   }
@@ -1607,6 +1783,14 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       (holiday ? ' · ' + holiday : '');
     el.remaining.textContent = 'Всего: ' + st.sum;
     el.dayText.textContent = buildDayText();
+    var bdays = birthdaysOn(selected);
+    if (bdays.length) {
+      el.birthdayDay.hidden = false;
+      el.birthdayDay.textContent = bdays.map(function (b) { return birthdayLabel(b, selected); }).join(' · ');
+    } else {
+      el.birthdayDay.hidden = true;
+      el.birthdayDay.textContent = '';
+    }
     if (document.activeElement !== el.dayNote || el.dayNote.dataset.date !== selected) {
       el.dayNote.value = noteFor(selected);
       el.dayNote.dataset.date = selected;
@@ -1695,7 +1879,8 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       template: TEMPLATE,
       settings: settings,
       vacation: vacation,
-      schedule: schedule
+      schedule: schedule,
+      birthdays: birthdays
     };
   }
 
@@ -1737,12 +1922,14 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(data.settings || {}));
         localStorage.setItem(VACATION_KEY, JSON.stringify(data.vacation || {}));
         localStorage.setItem(SCHEDULE_KEY, JSON.stringify(data.schedule || {}));
+        localStorage.setItem(BIRTHDAYS_KEY, JSON.stringify(data.birthdays || []));
         tasks = load();
         notes = loadNotes();
         TEMPLATE = loadTemplate();
         settings = loadSettings();
         vacation = loadVacation();
         schedule = loadSchedule();
+        birthdays = loadBirthdays();
         applyTheme();
         applyTextVisibility();
         syncThemeControls();
@@ -1808,6 +1995,10 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   });
   el.settingsItem.addEventListener('click', openSettings);
   el.textColorItem.addEventListener('click', openTextColor);
+  el.birthdayItem.addEventListener('click', openBirthday);
+  el.closeBirthday.addEventListener('click', closeBirthday);
+  el.birthdayOverlay.addEventListener('click', function (e) { if (e.target === el.birthdayOverlay) closeBirthday(); });
+  el.addBirthday.addEventListener('click', addBirthday);
   el.vacationItem.addEventListener('click', openVacation);
   el.scheduleItem.addEventListener('click', openSchedule);
   el.saveSettings.addEventListener('click', applySettings);
