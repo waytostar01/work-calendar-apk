@@ -84,6 +84,15 @@ public class MainActivity extends Activity {
         public boolean saveBackup(String json, String filename) {
             return saveBackupFile(json, filename);
         }
+
+        @JavascriptInterface
+        public String getVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
     }
 
     private class ChromeClient extends WebChromeClient {

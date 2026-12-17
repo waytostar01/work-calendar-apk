@@ -149,6 +149,7 @@ h1 { font-size: 22px; margin: 0; font-weight: 700; letter-spacing: -.4px; color:
 .field-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 5px; }
 .sheet input { width: 100%; border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; font: inherit; font-size: 15px; background: var(--surface); color: var(--text); outline: none; }
 .sheet-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.app-version { margin-top: 18px; text-align: center; font-size: 12px; color: var(--muted); }
 .btn { width: 100%; height: 44px; border-radius: 12px; font-weight: 600; font-size: 15px; }
 .btn.primary { background: var(--primary); color: #fff; }
 .btn.ghost { background: var(--bg); color: var(--text); }
@@ -519,6 +520,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
       <button class="btn danger" id="clearData">Очистить данные</button>
       <button class="btn ghost" id="closeSettings">Отмена</button>
     </div>
+    <div class="app-version" id="appVersion"></div>
   </div>
 </div>
 
@@ -690,6 +692,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   var SCHEDULE_KEY = 'workday_schedule_v1';
   var NOTES_KEY = 'workday_notes_v1';
   var BIRTHDAYS_KEY = 'workday_birthdays_v1';
+  var APP_VERSION = '1.2.1-5';
   var WORKDAY_LABELS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   var HOLIDAYS = {
     '1-1': 'Новогодние каникулы',
@@ -761,6 +764,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
     birthdayList: document.getElementById('birthdayList'),
     birthdayDay: document.getElementById('birthdayDay'),
     closeBirthday: document.getElementById('closeBirthday'),
+    appVersion: document.getElementById('appVersion'),
     upcoming: document.getElementById('upcoming'),
     upcomingList: document.getElementById('upcomingList'),
     exportData: document.getElementById('exportData'),
@@ -1199,8 +1203,19 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
 
   function closeMenu() { el.menu.classList.remove('open'); }
 
+  function resolveVersion() {
+    if (window.AndroidCalendar && typeof window.AndroidCalendar.getVersion === 'function') {
+      try {
+        var native = window.AndroidCalendar.getVersion();
+        if (native) APP_VERSION = String(native);
+      } catch (e) {}
+    }
+    if (el.appVersion) el.appVersion.textContent = 'Версия ' + APP_VERSION;
+  }
+
   function openSettings() {
     closeMenu();
+    resolveVersion();
     syncThemeControls();
     el.showText.checked = settings.showText;
     el.notifyTime.value = settings.notifyTime;
